@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.2.2.0",
+        "changelog": "Fix: robustere File-Transformation-Anbindung; fehlender HTML-Inhalt liefert keine leere Startseite mehr.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/dominikramachers/jellyfin-plugin-payment-tracker/releases/download/v1.2.2/Jellyfin.Plugin.PaymentTracker_1.2.2.0.zip",
+        "checksum": "e631f51593e906df93c4ecd9c57abd92",
+        "timestamp": "2026-12-04T23:05:00Z"
+      },
+      {
         "version": "1.2.1.0",
         "changelog": "Fix: weiße Seite durch Banner-Skript (Contents-Eigenschaft, Rückfall auf Originalseite).",
         "targetAbi": "12.0.0.0",
