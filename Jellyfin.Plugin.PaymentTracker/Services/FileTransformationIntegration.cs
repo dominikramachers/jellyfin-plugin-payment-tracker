@@ -106,45 +106,95 @@ public sealed class FileTransformationIntegration : BackgroundService
         }
     }
 
-    /// <summary>Wird von File Transformation aufgerufen: fügt das Skript vor &lt;/body&gt; ein. Liefert nie eine leere Seite.</summary>
+    /// <summary>Wird von File Transformation aufgerufen: fügt das Skript vor &lt;/body&gt; ein.</summary>
+    /// <remarks>
+    /// File Transformation übergibt ein JObject aus einem anderen AssemblyLoadContext. Daher kann es nicht
+    /// direkt referenziert werden; der JSON-Text wird über ToString() gelesen und mit System.Text.Json geparst.
+    /// Bei einem Fehler wird eine Ausnahme geworfen, damit File Transformation ab 3.x sicher die Originaldatei ausliefert.
+    /// </remarks>
     public static string TransformIndexHtml(object payload)
     {
-        string? contents = null;
+        var contents = ExtractContents(payload);
+
+        if (contents.Contains("PaymentTracker/ClientScript", StringComparison.Ordinal))
+        {
+            return contents;
+        }
+
+        var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0";
+        var tag = "<script src=\"../PaymentTracker/ClientScript?v=" + version + "\" defer></script>";
+        var idx = contents.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+        return idx < 0 ? contents : contents.Insert(idx, tag);
+    }
+
+    private static string ExtractContents(object payload)
+    {
+        if (payload is null)
+        {
+            throw new InvalidOperationException("File Transformation hat kein Callback-Payload übergeben.");
+        }
+
+        if (payload is string text)
+        {
+            return ExtractContentsFromText(text);
+        }
+
+        // Der dokumentierte Callback erhält ein Objekt im Format { "contents": "..." }. Bei Newtonsoft JObject
+        // aus einem fremden Load Context liefert ToString() genau diesen JSON-Text.
+        var json = payload.ToString();
+        if (!string.IsNullOrWhiteSpace(json))
+        {
+            try
+            {
+                return ExtractContentsFromJson(json);
+            }
+            catch (JsonException)
+            {
+                // Einige Callback-Implementierungen liefern den Inhalt direkt als Text. Das ist nur dann gültig,
+                // wenn er tatsächlich wie HTML aussieht.
+                if (json.Contains("<html", StringComparison.OrdinalIgnoreCase))
+                {
+                    return json;
+                }
+            }
+        }
+
+        throw new InvalidOperationException("Der HTML-Inhalt konnte aus dem File-Transformation-Payload nicht gelesen werden.");
+    }
+
+    private static string ExtractContentsFromText(string text)
+    {
         try
         {
-            // Eigenschaftsname je nach Version "Contents" oder "contents": Groß-/Kleinschreibung ignorieren.
-            var prop = payload?.GetType().GetProperty(
-                "contents",
-                BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
-            contents = prop?.GetValue(payload)?.ToString();
-
-            if (string.IsNullOrEmpty(contents))
-            {
-                // Notfall: erste Text-Eigenschaft mit HTML-Inhalt nehmen.
-                contents = payload?.GetType().GetProperties()
-                    .Where(p => p.PropertyType == typeof(string))
-                    .Select(p => p.GetValue(payload) as string)
-                    .FirstOrDefault(s => !string.IsNullOrEmpty(s) && s.Contains("<html", StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (string.IsNullOrEmpty(contents))
-            {
-                return string.Empty;
-            }
-
-            if (contents.Contains("PaymentTracker/ClientScript", StringComparison.Ordinal))
-            {
-                return contents;
-            }
-
-            var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0";
-            var tag = "<script src=\"../PaymentTracker/ClientScript?v=" + version + "\" defer></script>";
-            var idx = contents.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
-            return idx < 0 ? contents : contents.Insert(idx, tag);
+            return ExtractContentsFromJson(text);
         }
-        catch
+        catch (JsonException)
         {
-            return contents ?? string.Empty;
+            if (text.Contains("<html", StringComparison.OrdinalIgnoreCase))
+            {
+                return text;
+            }
+
+            throw new InvalidOperationException("Der Text-Callback von File Transformation enthält kein JSON und kein HTML.");
         }
+    }
+
+    private static string ExtractContentsFromJson(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object ||
+            !document.RootElement.TryGetProperty("contents", out var contents) ||
+            contents.ValueKind != JsonValueKind.String)
+        {
+            throw new InvalidOperationException("Im File-Transformation-Payload fehlt das Feld 'contents'.");
+        }
+
+        var html = contents.GetString();
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            throw new InvalidOperationException("Das Feld 'contents' im File-Transformation-Payload ist leer.");
+        }
+
+        return html;
     }
 }
