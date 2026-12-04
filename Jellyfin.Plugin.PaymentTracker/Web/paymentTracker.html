@@ -15,6 +15,9 @@
                 .pt-err { color: #ef5350; min-height: 1.2em; margin-bottom: .5em; }
                 .pt-muted { opacity: .7; font-size: .9em; }
                 .pt-panel[hidden] { display: none; }
+                .pt-ok { color: #66bb6a; }
+                .pt-warn { color: #ffa726; }
+                .pt-ft div { margin: .25em 0; }
 
                 /* Reiter */
                 .pt-tabs { display: flex; gap: .2em; flex-wrap: wrap; border-bottom: 1px solid rgba(128,128,128,.3); margin-bottom: 1.3em; }
@@ -256,6 +259,23 @@
                         <div class="pt-field" style="margin-top:.9em"><label for="sHeader">Überschrift</label><input id="sHeader" type="text"></div>
                         <div class="pt-field" style="margin-top:.9em"><label for="sMessage">Text (<code>{month}</code> wird durch die offenen Monate ersetzt)</label><input id="sMessage" type="text"></div>
                         <div class="pt-actions"><button type="button" class="pt-btn pt-primary" id="sSave">Speichern</button></div>
+                    </div>
+
+                    <div class="pt-card">
+                        <h3>Hinweis im Web-Client und Wiedergabesperre</h3>
+                        <p class="pt-muted" style="margin-top:0">
+                            Im Web-Client erscheint ein Hinweis-Kasten unten im Bild, solange ein Beitrag offen ist (braucht das Plugin „File Transformation“).
+                            In den Apps kommt weiterhin die Nachricht oben. Die Sperre arbeitet auf dem Server und gilt deshalb für Web und Apps:
+                            Videos und Musik lassen sich dann nicht mehr starten, bis der Beitrag als bezahlt eingetragen ist. Die Sperre greift unter denselben Bedingungen wie der Hinweis (Fälligkeit plus Karenzzeit).
+                        </p>
+                        <div id="sFt" class="pt-ft"></div>
+                        <div class="pt-grid" style="margin-top:.9em">
+                            <div class="pt-field pt-check-field"><input id="sBanner" type="checkbox"><label for="sBanner" style="margin:0;font-size:1em;opacity:1">Hinweis im Web-Client einblenden</label></div>
+                            <div class="pt-field pt-check-field"><input id="sBlock" type="checkbox"><label for="sBlock" style="margin:0;font-size:1em;opacity:1">Wiedergabe sperren</label></div>
+                            <div class="pt-field pt-check-field"><input id="sAdmin" type="checkbox"><label for="sAdmin" style="margin:0;font-size:1em;opacity:1">Administratoren nie sperren</label></div>
+                        </div>
+                        <div class="pt-field" style="margin-top:.9em"><label for="sBlockMsg">Text bei gesperrter Wiedergabe</label><input id="sBlockMsg" type="text"></div>
+                        <div class="pt-actions"><button type="button" class="pt-btn pt-primary" id="sSave2">Speichern</button></div>
                     </div>
 
                     <div class="pt-card">
@@ -597,6 +617,48 @@
             $('iApply').addEventListener('click', function () { runImport(false); });
 
             // ------------------------------------------------------------ Erinnerungen
+            function ftLine(cls, text) { return el('div', { className: cls }, [text]); }
+
+            // Zeigt, ob File Transformation erkannt wurde und ob das Skript tatsächlich ausgeliefert wird.
+            function loadIntegration() {
+                var box = $('sFt');
+                box.innerHTML = '';
+                box.appendChild(ftLine('pt-muted', 'Prüfe File Transformation …'));
+                api('GET', 'PaymentTracker/Integration').then(function (s) {
+                    var det = !!g(s, 'Detected'), reg = !!g(s, 'Registered');
+                    var ver = g(s, 'Version'), err = g(s, 'Error');
+                    box.innerHTML = '';
+                    if (!det) {
+                        box.appendChild(ftLine('pt-warn', '⚠ File Transformation wurde nicht erkannt. Ohne das Plugin gibt es keinen Hinweis-Kasten im Web-Client (Nachricht in den Apps und Sperre funktionieren trotzdem). Nach der Installation Jellyfin neu starten.'));
+                        return;
+                    }
+                    box.appendChild(ftLine('pt-ok', '✓ File Transformation erkannt' + (ver ? ' (Version ' + ver + ')' : '') + '.'));
+                    if (!reg) {
+                        box.appendChild(ftLine('pt-warn', '⚠ Das Banner-Skript konnte nicht registriert werden' + (err ? ': ' + err : '') + '. Ein Neustart von Jellyfin versucht es erneut; Details stehen im Jellyfin-Protokoll.'));
+                        return;
+                    }
+                    box.appendChild(ftLine('pt-ok', '✓ Banner-Skript ist registriert.'));
+                    var status = ftLine('pt-muted', 'Prüfe, ob der Web-Client das Skript ausliefert …');
+                    box.appendChild(status);
+                    var url = new URL('index.html', location.href.split('#')[0]).href;
+                    fetch(url, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+                        if (t.indexOf('PaymentTracker/ClientScript') >= 0) {
+                            status.className = 'pt-ok';
+                            status.textContent = '✓ Der Web-Client liefert das Skript aus. Der Hinweis erscheint nach dem Neuladen der Seite.';
+                        } else {
+                            status.className = 'pt-warn';
+                            status.textContent = '⚠ Das Skript wurde in der index.html nicht gefunden. Jellyfin neu starten und den Browser-Cache leeren (Strg+Umschalt+R).';
+                        }
+                    }, function () {
+                        status.className = 'pt-warn';
+                        status.textContent = '⚠ Die Auslieferung ließ sich von hier aus nicht prüfen.';
+                    });
+                }, function () {
+                    box.innerHTML = '';
+                    box.appendChild(ftLine('pt-warn', '⚠ Status der Anbindung konnte nicht gelesen werden.'));
+                });
+            }
+
             function loadSettings() {
                 api('GET', 'PaymentTracker/Settings').then(function (s) {
                     $('sEnabled').checked = !!g(s, 'ReminderEnabled');
@@ -605,15 +667,29 @@
                     $('sHeader').value = g(s, 'ReminderHeader') || '';
                     $('sMessage').value = g(s, 'ReminderMessage') || '';
                 }, fail);
+                api('GET', 'PaymentTracker/Settings/Display').then(function (s) {
+                    $('sBanner').checked = !!g(s, 'BannerEnabled');
+                    $('sBlock').checked = !!g(s, 'BlockPlayback');
+                    $('sAdmin').checked = !!g(s, 'BlockExemptAdmins');
+                    $('sBlockMsg').value = g(s, 'BlockMessage') || '';
+                }, fail);
+                loadIntegration();
             }
-            $('sSave').addEventListener('click', function () {
+            function saveSettings() {
                 clearError();
                 api('PUT', 'PaymentTracker/Settings', {
                     ReminderEnabled: $('sEnabled').checked, ReminderDaysAfterDue: Number($('sDays').value) || 0,
                     ReminderRepeatHours: Number($('sRepeat').value) || 24,
                     ReminderHeader: $('sHeader').value, ReminderMessage: $('sMessage').value
+                }).then(function () {
+                    return api('PUT', 'PaymentTracker/Settings/Display', {
+                        BannerEnabled: $('sBanner').checked, BlockPlayback: $('sBlock').checked,
+                        BlockExemptAdmins: $('sAdmin').checked, BlockMessage: $('sBlockMsg').value
+                    });
                 }).then(function () { $('sResult').textContent = 'Gespeichert.'; }, fail);
-            });
+            }
+            $('sSave').addEventListener('click', saveSettings);
+            $('sSave2').addEventListener('click', saveSettings);
             $('sPreview').addEventListener('click', function () {
                 clearError();
                 api('GET', 'PaymentTracker/Reminders/Preview').then(function (list) {

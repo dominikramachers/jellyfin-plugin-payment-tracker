@@ -10,6 +10,8 @@ namespace Jellyfin.Plugin.PaymentTracker;
 /// <summary>Plugin-Einstiegspunkt.</summary>
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
+    public const string PluginGuid = "7c1f5a3e-4b2d-4e8a-9a61-3d5f0c2b8e47";
+
     public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
         : base(applicationPaths, xmlSerializer)
     {
@@ -20,7 +22,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override string Name => "Payment Tracker";
 
-    public override Guid Id => Guid.Parse("7c1f5a3e-4b2d-4e8a-9a61-3d5f0c2b8e47");
+    public override Guid Id => Guid.Parse(PluginGuid);
 
     public IEnumerable<PluginPageInfo> GetPages()
     {

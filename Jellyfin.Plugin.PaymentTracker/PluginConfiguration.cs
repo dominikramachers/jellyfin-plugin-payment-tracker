@@ -18,4 +18,16 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Hinweistext, {month} wird durch die offenen Monate ersetzt.</summary>
     public string ReminderMessage { get; set; } = "Erinnerung: Dein Beitrag für {month} ist noch offen.";
+
+    /// <summary>Hinweis-Kasten im Web-Client einblenden (braucht das Plugin File Transformation).</summary>
+    public bool BannerEnabled { get; set; } = true;
+
+    /// <summary>Wiedergabe serverseitig sperren, solange ein Hinweis besteht.</summary>
+    public bool BlockPlayback { get; set; }
+
+    /// <summary>Administratoren nie sperren.</summary>
+    public bool BlockExemptAdmins { get; set; } = true;
+
+    /// <summary>Text, der bei gesperrter Wiedergabe angezeigt wird.</summary>
+    public string BlockMessage { get; set; } = "Die Wiedergabe ist gesperrt, bis der offene Beitrag beglichen ist.";
 }
