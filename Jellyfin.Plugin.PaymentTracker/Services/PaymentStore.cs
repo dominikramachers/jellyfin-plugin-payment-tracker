@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using Jellyfin.Plugin.PaymentTracker.Model;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Library;
 
 namespace Jellyfin.Plugin.PaymentTracker.Services;
 
@@ -15,10 +16,12 @@ public sealed class PaymentStore
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly object _lock = new();
     private readonly string _file;
+    private readonly IUserManager _users;
     private PaymentData _data;
 
-    public PaymentStore(IApplicationPaths paths)
+    public PaymentStore(IApplicationPaths paths, IUserManager users)
     {
+        _users = users;
         var dir = Path.Combine(paths.DataPath, "payment-tracker");
         Directory.CreateDirectory(dir);
         _file = Path.Combine(dir, "data.json");
@@ -98,13 +101,18 @@ public sealed class PaymentStore
         }
     }
 
-    /// <summary>Übernimmt mehrere Zahlungen auf einmal (Import). Ein Bezahlt-Eintrag ohne Datum behält ein vorhandenes Datum.</summary>
+    /// <summary>
+    /// Übernimmt mehrere Zahlungen auf einmal (Import). Ein Bezahlt-Eintrag ohne Datum behält ein vorhandenes Datum.
+    /// Nutzer ohne Beitragsvereinbarung bekommen automatisch eine (Betrag = häufigster importierter Betrag,
+    /// Fälligkeit am 1., Beginn = frühester importierter Monat), sonst würden sie in der Übersicht nicht erscheinen.
+    /// </summary>
     public int SetPayments(IEnumerable<PaymentRecord> records)
     {
         lock (_lock)
         {
+            var list = records.ToList();
             var count = 0;
-            foreach (var r in records)
+            foreach (var r in list)
             {
                 var ex = _data.Payments.FirstOrDefault(p => p.UserId == r.UserId && p.Month == r.Month);
                 if (ex is null)
@@ -123,12 +131,43 @@ public sealed class PaymentStore
                 count++;
             }
 
+            EnsureMembers(list);
+
             if (count > 0)
             {
                 Save();
             }
 
             return count;
+        }
+    }
+
+    private void EnsureMembers(List<PaymentRecord> records)
+    {
+        var names = _users.GetUsers().ToDictionary(u => u.Id, u => u.Username);
+        foreach (var g in records.GroupBy(r => r.UserId))
+        {
+            if (_data.Members.Any(m => m.UserId == g.Key))
+            {
+                continue;
+            }
+
+            var amount = g.Where(r => r.Amount.HasValue && r.Amount.Value > 0)
+                .Select(r => r.Amount!.Value)
+                .GroupBy(a => a)
+                .OrderByDescending(x => x.Count())
+                .Select(x => x.Key)
+                .FirstOrDefault();
+            var start = g.Select(r => r.Month).OrderBy(x => x, StringComparer.Ordinal).First();
+            _data.Members.Add(new MemberPlan
+            {
+                UserId = g.Key,
+                UserName = names.GetValueOrDefault(g.Key, g.Key.ToString()),
+                Amount = amount,
+                DueDay = 1,
+                StartMonth = start,
+                Note = "Per Import angelegt"
+            });
         }
     }
 
