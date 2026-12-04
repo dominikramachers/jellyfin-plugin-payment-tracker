@@ -55,7 +55,7 @@ public class PaymentTrackerController : ControllerBase
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
     private Dictionary<Guid, string> UserNames()
-        => _users.Users.ToDictionary(u => u.Id, u => u.Username);
+        => _users.GetUsers().ToDictionary(u => u.Id, u => u.Username);
 
     [HttpGet("Users")]
     [Authorize(Policy = Admin)]
