@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Jellyfin.Plugin.PaymentTracker.Model;
+using MediaBrowser.Common.Configuration;
+
+namespace Jellyfin.Plugin.PaymentTracker.Services;
+
+/// <summary>Speichert alle Daten in einer JSON-Datei (DataPath/payment-tracker/data.json).</summary>
+public sealed class PaymentStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private readonly object _lock = new();
+    private readonly string _file;
+    private PaymentData _data;
+
+    public PaymentStore(IApplicationPaths paths)
+    {
+        var dir = Path.Combine(paths.DataPath, "payment-tracker");
+        Directory.CreateDirectory(dir);
+        _file = Path.Combine(dir, "data.json");
+        _data = Load();
+    }
+
+    public static bool TryParseMonth(string? month, out DateOnly first)
+    {
+        first = default;
+        return month is { Length: 7 }
+            && DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out first);
+    }
+
+    public static DateOnly DueDate(DateOnly first, int dueDay)
+    {
+        var day = Math.Clamp(dueDay, 1, DateTime.DaysInMonth(first.Year, first.Month));
+        return first.AddDays(day - 1);
+    }
+
+    public IReadOnlyList<MemberPlan> GetMembers()
+    {
+        lock (_lock)
+        {
+            return _data.Members.OrderBy(m => m.UserName, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+    }
+
+    public void UpsertMember(MemberPlan plan)
+    {
+        lock (_lock)
+        {
+            _data.Members.RemoveAll(m => m.UserId == plan.UserId);
+            _data.Members.Add(plan);
+            Save();
+        }
+    }
+
+    /// <summary>Entfernt die Beitragsvereinbarung; bisherige Zahlungen bleiben erhalten.</summary>
+    public bool RemoveMember(Guid userId)
+    {
+        lock (_lock)
+        {
+            var removed = _data.Members.RemoveAll(m => m.UserId == userId) > 0;
+            if (removed)
+            {
+                Save();
+            }
+
+            return removed;
+        }
+    }
+
+    public void SetPayment(Guid userId, string month, bool paid, DateOnly? paidDate, decimal? amount, string? note, DateOnly today)
+    {
+        lock (_lock)
+        {
+            var rec = _data.Payments.FirstOrDefault(p => p.UserId == userId && p.Month == month);
+            if (rec is null)
+            {
+                rec = new PaymentRecord { UserId = userId, Month = month };
+                _data.Payments.Add(rec);
+            }
+
+            rec.Paid = paid;
+            rec.PaidDate = paid ? (paidDate ?? rec.PaidDate ?? today) : null;
+            rec.Amount = amount;
+            rec.Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+            Save();
+        }
+    }
+
+    public MonthOverview GetMonth(string month, DateOnly today)
+    {
+        if (!TryParseMonth(month, out var first))
+        {
+            throw new ArgumentException("Ungültiger Monat", nameof(month));
+        }
+
+        lock (_lock)
+        {
+            var rows = _data.Members
+                .Where(m => IsActive(m, month))
+                .Select(m => BuildRow(m, month, first, today))
+                .OrderBy(r => r.UserName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var payable = rows.Where(r => r.Status != "exempt").ToList();
+            return new MonthOverview
+            {
+                Month = month,
+                Rows = rows,
+                Expected = payable.Sum(r => r.Amount),
+                Received = payable.Where(r => r.Paid).Sum(r => r.PaidAmount ?? r.Amount),
+                Open = payable.Where(r => !r.Paid).Sum(r => r.Amount)
+            };
+        }
+    }
+
+    /// <summary>Monate (letzte 12), deren Zahlung offen ist und deren Frist plus Karenz abgelaufen ist.</summary>
+    public List<string> GetOverdueMonths(Guid userId, DateOnly today, int graceDays)
+    {
+        var result = new List<string>();
+        lock (_lock)
+        {
+            var plan = _data.Members.FirstOrDefault(m => m.UserId == userId);
+            if (plan is null || plan.Exempt)
+            {
+                return result;
+            }
+
+            for (var i = 11; i >= 0; i--)
+            {
+                var first = new DateOnly(today.Year, today.Month, 1).AddMonths(-i);
+                var month = first.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                if (!IsActive(plan, month))
+                {
+                    continue;
+                }
+
+                var paid = _data.Payments.Any(p => p.UserId == userId && p.Month == month && p.Paid);
+                if (!paid && today >= DueDate(first, plan.DueDay).AddDays(graceDays))
+                {
+                    result.Add(month);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static bool IsActive(MemberPlan m, string month)
+        => string.CompareOrdinal(m.StartMonth, month) <= 0
+           && (string.IsNullOrEmpty(m.EndMonth) || string.CompareOrdinal(m.EndMonth, month) >= 0);
+
+    private MonthRow BuildRow(MemberPlan m, string month, DateOnly first, DateOnly today)
+    {
+        var pay = _data.Payments.FirstOrDefault(p => p.UserId == m.UserId && p.Month == month);
+        var due = DueDate(first, m.DueDay);
+        var paid = pay?.Paid == true;
+        var status = m.Exempt ? "exempt" : paid ? "paid" : today > due ? "overdue" : "open";
+        return new MonthRow
+        {
+            UserId = m.UserId,
+            UserName = m.UserName,
+            Amount = m.Amount,
+            DueDate = due,
+            Status = status,
+            DaysOverdue = status == "overdue" ? today.DayNumber - due.DayNumber : 0,
+            Paid = paid,
+            PaidDate = pay?.PaidDate,
+            PaidAmount = pay?.Amount,
+            Note = pay?.Note
+        };
+    }
+
+    private PaymentData Load()
+    {
+        if (!File.Exists(_file))
+        {
+            return new PaymentData();
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<PaymentData>(File.ReadAllText(_file), JsonOptions) ?? new PaymentData();
+        }
+        catch (JsonException)
+        {
+            File.Copy(_file, _file + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
+            return new PaymentData();
+        }
+    }
+
+    private void Save()
+    {
+        var tmp = _file + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(_data, JsonOptions));
+        File.Move(tmp, _file, true);
+    }
+}

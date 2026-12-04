@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Zahlungsstatus</title>
+</head>
+<body>
+<div id="PaymentTrackerPage" data-role="page" class="page type-interior pluginConfigurationPage">
+    <div data-role="content">
+        <div class="content-primary">
+            <style>
+                .pt-bar { display:flex; align-items:center; gap:1em; margin:1em 0; }
+                .pt-bar h2 { margin:0; min-width:11em; text-align:center; }
+                .pt-sum { display:flex; gap:2em; margin-bottom:1em; }
+                .pt-table { width:100%; border-collapse:collapse; }
+                .pt-table th, .pt-table td { padding:.5em; text-align:left; border-bottom:1px solid rgba(128,128,128,.3); }
+                .pt-badge { padding:.15em .6em; border-radius:1em; font-size:.85em; }
+                .pt-paid { background:#2e7d32; } .pt-open { background:#546e7a; }
+                .pt-overdue { background:#c62828; } .pt-exempt { background:#6a1b9a; }
+                .pt-table input[type=text], .pt-table input[type=date], .pt-form input, .pt-form select { padding:.4em; }
+                .pt-form { display:flex; flex-wrap:wrap; gap:.8em; align-items:end; margin:1em 0; }
+                .pt-form label { display:flex; flex-direction:column; font-size:.85em; }
+                .pt-err { color:#ef5350; }
+            </style>
+
+            <h1>Zahlungsstatus</h1>
+            <div id="ptError" class="pt-err"></div>
+
+            <div class="pt-bar">
+                <button is="emby-button" type="button" class="raised" id="ptPrev">&laquo;</button>
+                <h2 id="ptMonthLabel"></h2>
+                <button is="emby-button" type="button" class="raised" id="ptNext">&raquo;</button>
+                <button is="emby-button" type="button" class="raised" id="ptToday">Heute</button>
+            </div>
+            <div class="pt-sum">
+                <div>Soll: <b id="ptExpected"></b></div>
+                <div>Eingegangen: <b id="ptReceived"></b></div>
+                <div>Offen: <b id="ptOpen"></b></div>
+            </div>
+
+            <table class="pt-table">
+                <thead><tr><th>Nutzer</th><th>Betrag</th><th>Fällig am</th><th>Bezahlt</th><th>Zahldatum</th><th>Notiz</th><th>Status</th></tr></thead>
+                <tbody id="ptRows"></tbody>
+            </table>
+
+            <h2 style="margin-top:2.5em">Nutzer &amp; Beiträge</h2>
+            <div class="pt-form">
+                <label>Nutzer<select id="fUser"></select></label>
+                <label>Betrag<input id="fAmount" type="number" step="0.01" min="0" value="0" style="width:6em"></label>
+                <label>Fällig am (Tag)<input id="fDue" type="number" min="1" max="31" value="1" style="width:5em"></label>
+                <label>Ab Monat<input id="fStart" type="month"></label>
+                <label>Bis Monat (optional)<input id="fEnd" type="month"></label>
+                <label>Befreit<input id="fExempt" type="checkbox"></label>
+                <label>Notiz<input id="fNote" type="text"></label>
+                <button is="emby-button" type="button" class="raised button-submit" id="fSave">Speichern</button>
+            </div>
+            <table class="pt-table">
+                <thead><tr><th>Nutzer</th><th>Betrag</th><th>Tag</th><th>Ab</th><th>Bis</th><th>Befreit</th><th>Notiz</th><th></th></tr></thead>
+                <tbody id="ptMembers"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var page = document.querySelector('#PaymentTrackerPage');
+            var month, users = [], members = [];
+            var STATUS = { paid: 'Bezahlt', open: 'Offen', overdue: 'Überfällig', exempt: 'Befreit' };
+            var MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+
+            function $(id) { return page.querySelector('#' + id); }
+            function g(o, k) { var v = o[k]; return v !== undefined ? v : o[k.charAt(0).toLowerCase() + k.slice(1)]; }
+            function api(type, url, data) {
+                var o = { type: type, url: ApiClient.getUrl(url) };
+                if (data !== undefined) { o.data = JSON.stringify(data); o.contentType = 'application/json'; }
+                if (type === 'GET') { o.dataType = 'json'; }
+                return ApiClient.ajax(o);
+            }
+            function fail(e) { $('ptError').textContent = 'Fehler: ' + ((e && (e.statusText || e.message)) || e); }
+            function el(tag, props, children) {
+                var e = document.createElement(tag);
+                Object.keys(props || {}).forEach(function (k) { e[k] = props[k]; });
+                (children || []).forEach(function (c) { e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+                return e;
+            }
+            function money(v) { return Number(v || 0).toFixed(2).replace('.', ',') + ' €'; }
+            function isoToday() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+            function curMonth() { return isoToday().slice(0, 7); }
+            function shift(m, d) {
+                var p = m.split('-'); var dt = new Date(Number(p[0]), Number(p[1]) - 1 + d, 1);
+                return dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2);
+            }
+            function de(d) { return d ? d.split('-').reverse().join('.') : ''; }
+
+            function loadMonth() {
+                $('ptError').textContent = '';
+                var p = month.split('-');
+                $('ptMonthLabel').textContent = MONTHS[Number(p[1]) - 1] + ' ' + p[0];
+                api('GET', 'PaymentTracker/Month/' + month).then(function (r) {
+                    $('ptExpected').textContent = money(g(r, 'Expected'));
+                    $('ptReceived').textContent = money(g(r, 'Received'));
+                    $('ptOpen').textContent = money(g(r, 'Open'));
+                    var tb = $('ptRows'); tb.innerHTML = '';
+                    g(r, 'Rows').forEach(function (row) {
+                        var uid = g(row, 'UserId'), status = g(row, 'Status');
+                        var chk = el('input', { type: 'checkbox', checked: !!g(row, 'Paid') });
+                        var date = el('input', { type: 'date', value: g(row, 'PaidDate') || '' });
+                        var note = el('input', { type: 'text', value: g(row, 'Note') || '' });
+                        var amt = g(row, 'PaidAmount');
+                        function save() {
+                            api('PUT', 'PaymentTracker/Payments/' + uid + '/' + month, {
+                                Paid: chk.checked, PaidDate: chk.checked ? (date.value || null) : null,
+                                Amount: (amt === undefined || amt === null) ? null : amt, Note: note.value || null
+                            }).then(loadMonth, fail);
+                        }
+                        chk.addEventListener('change', save);
+                        date.addEventListener('change', save);
+                        note.addEventListener('change', save);
+                        var label = STATUS[status] + (status === 'overdue' ? ' (' + g(row, 'DaysOverdue') + ' T.)' : '');
+                        tb.appendChild(el('tr', {}, [
+                            el('td', {}, [g(row, 'UserName')]),
+                            el('td', {}, [money(g(row, 'Amount'))]),
+                            el('td', {}, [de(g(row, 'DueDate'))]),
+                            el('td', {}, [status === 'exempt' ? '' : chk]),
+                            el('td', {}, [status === 'exempt' ? '' : date]),
+                            el('td', {}, [note]),
+                            el('td', {}, [el('span', { className: 'pt-badge pt-' + status }, [label])])
+                        ]));
+                    });
+                }, fail);
+            }
+
+            function loadMembers() {
+                return Promise.all([api('GET', 'PaymentTracker/Users'), api('GET', 'PaymentTracker/Members')]).then(function (res) {
+                    users = res[0]; members = res[1];
+                    var sel = $('fUser'); sel.innerHTML = '';
+                    users.forEach(function (u) { sel.appendChild(el('option', { value: g(u, 'Id'), textContent: g(u, 'Name') })); });
+                    var tb = $('ptMembers'); tb.innerHTML = '';
+                    members.forEach(function (m) {
+                        var edit = el('button', { type: 'button', textContent: 'Bearbeiten' });
+                        var del = el('button', { type: 'button', textContent: 'Entfernen' });
+                        edit.addEventListener('click', function () { fill(m); });
+                        del.addEventListener('click', function () {
+                            if (confirm('Beitragsvereinbarung für ' + g(m, 'UserName') + ' entfernen? Bisherige Zahlungen bleiben gespeichert.')) {
+                                api('DELETE', 'PaymentTracker/Members/' + g(m, 'UserId')).then(function () { loadMembers(); loadMonth(); }, fail);
+                            }
+                        });
+                        tb.appendChild(el('tr', {}, [
+                            el('td', {}, [g(m, 'UserName')]), el('td', {}, [money(g(m, 'Amount'))]),
+                            el('td', {}, [String(g(m, 'DueDay'))]), el('td', {}, [g(m, 'StartMonth') || '']),
+                            el('td', {}, [g(m, 'EndMonth') || '']), el('td', {}, [g(m, 'Exempt') ? 'ja' : '']),
+                            el('td', {}, [g(m, 'Note') || '']), el('td', {}, [edit, ' ', del])
+                        ]));
+                    });
+                }, fail);
+            }
+
+            function fill(m) {
+                $('fUser').value = g(m, 'UserId'); $('fAmount').value = g(m, 'Amount'); $('fDue').value = g(m, 'DueDay');
+                $('fStart').value = g(m, 'StartMonth') || ''; $('fEnd').value = g(m, 'EndMonth') || '';
+                $('fExempt').checked = !!g(m, 'Exempt'); $('fNote').value = g(m, 'Note') || '';
+            }
+
+            page.addEventListener('pageshow', function () {
+                month = month || curMonth();
+                if (!$('fStart').value) { $('fStart').value = curMonth(); }
+                loadMembers().then(loadMonth);
+            });
+            $('ptPrev').addEventListener('click', function () { month = shift(month, -1); loadMonth(); });
+            $('ptNext').addEventListener('click', function () { month = shift(month, 1); loadMonth(); });
+            $('ptToday').addEventListener('click', function () { month = curMonth(); loadMonth(); });
+            $('fSave').addEventListener('click', function () {
+                api('PUT', 'PaymentTracker/Members/' + $('fUser').value, {
+                    Amount: Number($('fAmount').value) || 0, DueDay: Number($('fDue').value) || 1,
+                    StartMonth: $('fStart').value, EndMonth: $('fEnd').value || null,
+                    Exempt: $('fExempt').checked, Note: $('fNote').value || null
+                }).then(function () { loadMembers(); loadMonth(); }, fail);
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
