@@ -77,8 +77,9 @@
                 .pt-table td.name { font-weight: 600; white-space: nowrap; }
                 .pt-table td.num { white-space: nowrap; text-align: right; }
                 .pt-table td.center, .pt-table th.center { text-align: center; }
-                .pt-table input[type=date] { width: 10.5em; }
                 .pt-table input[type=text] { width: 100%; min-width: 9em; }
+                .pt-table input[type=text].pt-date { width: 8.5em; min-width: 0; text-align: center; }
+                .pt-table input.pt-bad { outline: 2px solid #ef5350; }
                 .pt-table tr.st-overdue td:first-child { box-shadow: inset 4px 0 0 #ef5350; }
                 .pt-table tr.st-paid td:first-child { box-shadow: inset 4px 0 0 #43a047; }
                 .pt-table tr.st-open td:first-child { box-shadow: inset 4px 0 0 #78909c; }
@@ -312,6 +313,23 @@
                 return dt.getFullYear() + '-' + pad(dt.getMonth() + 1);
             }
             function de(d) { return d ? String(d).slice(0, 10).split('-').reverse().join('.') : ''; }
+            // Datum aus Texteingabe lesen: TT.MM.JJJJ, TT.MM.JJ, TT.MM. (aktuelles Jahr) oder JJJJ-MM-TT.
+            // Rückgabe: '' (leer), ISO-Datum JJJJ-MM-TT oder null (ungültig).
+            function parseDate(s) {
+                s = (s || '').trim();
+                if (!s) { return ''; }
+                var d, m, y, p;
+                if ((p = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { y = +p[1]; m = +p[2]; d = +p[3]; }
+                else if ((p = s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-]?(\d{0,4})$/))) {
+                    d = +p[1]; m = +p[2]; y = p[3] === '' ? new Date().getFullYear() : +p[3];
+                    if (p[3] !== '' && p[3].length <= 2) { y += 2000; }
+                    else if (p[3] !== '' && p[3].length === 3) { return null; }
+                } else { return null; }
+                if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1) { return null; }
+                var dim = new Date(y, m, 0).getDate();
+                if (d > dim) { return null; }
+                return y + '-' + pad(m) + '-' + pad(d);
+            }
             function monthLabel(m) { var p = m.split('-'); return MONTHS[Number(p[1]) - 1] + ' ' + p[0]; }
             function detectTheme() {
                 var c = (getComputedStyle(page).color || '').match(/\d+/g);
@@ -365,16 +383,34 @@
                 list.forEach(function (row) {
                     var uid = g(row, 'UserId'), status = g(row, 'Status'), exempt = status === 'exempt';
                     var chk = el('input', { type: 'checkbox', checked: !!g(row, 'Paid') });
-                    var date = el('input', { type: 'date', value: g(row, 'PaidDate') ? String(g(row, 'PaidDate')).slice(0, 10) : '' });
+                    // Textfeld statt type=date: das native Feld löste bei jeder Ziffer eine Speicherung aus
+                    // und baute sich neu auf, sodass das Jahr nicht zu Ende getippt werden konnte.
+                    var date = el('input', {
+                        type: 'text', className: 'pt-date', maxLength: 10, placeholder: 'TT.MM.JJJJ',
+                        value: g(row, 'PaidDate') ? de(g(row, 'PaidDate')) : ''
+                    });
                     var note = el('input', { type: 'text', value: g(row, 'Note') || '', placeholder: 'Notiz' });
                     var amt = g(row, 'PaidAmount');
                     function save() {
+                        var iso = '';
+                        if (chk.checked) {
+                            iso = parseDate(date.value);
+                            if (iso === null) {
+                                date.classList.add('pt-bad');
+                                fail('Ungültiges Datum. Bitte als TT.MM.JJJJ eingeben, zum Beispiel 05.12.2026.');
+                                return;
+                            }
+                            if (iso === '') { iso = isoToday(); }
+                        }
                         api('PUT', 'PaymentTracker/Payments/' + uid + '/' + month, {
-                            Paid: chk.checked, PaidDate: chk.checked ? (date.value || null) : null,
+                            Paid: chk.checked, PaidDate: chk.checked ? iso : null,
                             Amount: (amt === undefined || amt === null) ? null : amt, Note: note.value || null
                         }).then(loadMonth, fail);
                     }
                     chk.addEventListener('change', save);
+                    date.addEventListener('input', function () { date.classList.remove('pt-bad'); });
+                    date.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); date.blur(); } });
+                    // 'change' feuert bei Textfeldern erst beim Verlassen des Feldes oder mit Enter
                     date.addEventListener('change', save);
                     note.addEventListener('change', save);
                     var label = STATUS[status] + (status === 'overdue' ? ' (' + g(row, 'DaysOverdue') + ' T.)' : '');
