@@ -9,64 +9,275 @@
     <div data-role="content">
         <div class="content-primary">
             <style>
-                .pt-bar { display:flex; align-items:center; gap:1em; margin:1em 0; }
-                .pt-bar h2 { margin:0; min-width:11em; text-align:center; }
-                .pt-sum { display:flex; gap:2em; margin-bottom:1em; }
-                .pt-table { width:100%; border-collapse:collapse; }
-                .pt-table th, .pt-table td { padding:.5em; text-align:left; border-bottom:1px solid rgba(128,128,128,.3); }
-                .pt-badge { padding:.15em .6em; border-radius:1em; font-size:.85em; }
-                .pt-paid { background:#2e7d32; } .pt-open { background:#546e7a; }
-                .pt-overdue { background:#c62828; } .pt-exempt { background:#6a1b9a; }
-                .pt-table input[type=text], .pt-table input[type=date], .pt-form input, .pt-form select { padding:.4em; }
-                .pt-form { display:flex; flex-wrap:wrap; gap:.8em; align-items:end; margin:1em 0; }
-                .pt-form label { display:flex; flex-direction:column; font-size:.85em; }
-                .pt-err { color:#ef5350; }
+                .pt { max-width: 1100px; margin: 0 auto; padding-bottom: 3em; }
+                .pt h1 { margin: .3em 0 .5em; }
+                .pt h3 { margin: 0 0 .7em; font-weight: 600; }
+                .pt-err { color: #ef5350; min-height: 1.2em; margin-bottom: .5em; }
+                .pt-muted { opacity: .7; font-size: .9em; }
+                .pt-panel[hidden] { display: none; }
+
+                /* Reiter */
+                .pt-tabs { display: flex; gap: .2em; flex-wrap: wrap; border-bottom: 1px solid rgba(128,128,128,.3); margin-bottom: 1.3em; }
+                .pt-tab { background: none; border: 0; border-bottom: 3px solid transparent; color: inherit; opacity: .65; padding: .7em 1.1em; font: inherit; cursor: pointer; }
+                .pt-tab:hover { opacity: 1; }
+                .pt-tab.active { opacity: 1; font-weight: 600; border-bottom-color: var(--theme-primary-color, #00a4dc); }
+
+                /* Karten und Raster */
+                .pt-card { background: rgba(128,128,128,.12); border-radius: 10px; padding: 1em 1.2em; margin-bottom: 1.2em; }
+                .pt-flush { padding: 0; overflow: hidden; }
+                .pt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: .9em; align-items: end; }
+                .pt-field label { display: block; font-size: .8em; opacity: .75; margin-bottom: .3em; }
+                .pt-field input[type=text], .pt-field input[type=number], .pt-field input[type=month], .pt-field select, .pt-field textarea { width: 100%; }
+                .pt-check-field { display: flex; align-items: center; gap: .5em; padding-bottom: .55em; }
+                .pt-actions { display: flex; gap: .6em; flex-wrap: wrap; margin-top: 1em; }
+
+                /* Eingabefelder */
+                .pt input[type=text], .pt input[type=number], .pt input[type=date], .pt input[type=month], .pt select, .pt textarea {
+                    background: rgba(128,128,128,.15); color: inherit; border: 1px solid rgba(128,128,128,.4);
+                    border-radius: 6px; padding: .5em .6em; font: inherit; box-sizing: border-box;
+                }
+                .pt input:focus, .pt select:focus, .pt textarea:focus { outline: 2px solid var(--theme-primary-color, #00a4dc); outline-offset: 0; }
+                .pt-dark input, .pt-dark select, .pt-dark textarea { color-scheme: dark; }
+                .pt input[type=checkbox] { width: 1.25em; height: 1.25em; accent-color: var(--theme-primary-color, #00a4dc); cursor: pointer; }
+
+                /* Schaltflächen */
+                .pt-btn { background: rgba(128,128,128,.25); color: inherit; border: 0; border-radius: 6px; padding: .6em 1.1em; font: inherit; cursor: pointer; }
+                .pt-btn:hover { background: rgba(128,128,128,.4); }
+                .pt-primary { background: var(--theme-primary-color, #00a4dc); color: #fff; font-weight: 600; }
+                .pt-primary:hover { background: var(--theme-primary-color, #00a4dc); filter: brightness(1.15); }
+                .pt-danger { color: #ef5350; }
+                .pt-btn[disabled] { opacity: .45; cursor: default; }
+                .pt-small { padding: .35em .7em; font-size: .9em; }
+
+                /* Werkzeugleiste */
+                .pt-toolbar { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; margin-bottom: 1em; }
+                .pt-title { font-size: 1.5em; font-weight: 500; min-width: 8.5em; text-align: center; }
+                .pt-spacer { flex: 1; }
+                .pt-chips { display: flex; gap: .3em; }
+                .pt-chips button { background: rgba(128,128,128,.18); color: inherit; border: 0; border-radius: 1em; padding: .3em .9em; font: inherit; cursor: pointer; }
+                .pt-chips button.active { background: var(--theme-primary-color, #00a4dc); color: #fff; }
+
+                /* Kennzahlen */
+                .pt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: .8em; margin-bottom: .8em; }
+                .pt-stat { margin: 0; }
+                .pt-stat .l { font-size: .8em; opacity: .7; }
+                .pt-stat .v { font-size: 1.6em; font-weight: 600; }
+                .pt-stat.green .v { color: #66bb6a; }
+                .pt-stat.red .v { color: #ef5350; }
+                .pt-progress { margin-bottom: 1.2em; }
+                .pt-progress .bar { height: 8px; border-radius: 4px; background: rgba(128,128,128,.25); overflow: hidden; margin-bottom: .3em; }
+                .pt-progress .bar > div { height: 100%; background: #43a047; width: 0; transition: width .3s; }
+
+                /* Tabellen */
+                .pt-scroll { overflow-x: auto; }
+                .pt-table { width: 100%; border-collapse: collapse; }
+                .pt-table th { text-align: left; font-size: .8em; text-transform: uppercase; letter-spacing: .04em; opacity: .65; padding: .7em .8em; border-bottom: 1px solid rgba(128,128,128,.3); white-space: nowrap; }
+                .pt-table td { padding: .55em .8em; border-bottom: 1px solid rgba(128,128,128,.15); vertical-align: middle; }
+                .pt-table tr:last-child td { border-bottom: 0; }
+                .pt-table td.name { font-weight: 600; white-space: nowrap; }
+                .pt-table td.num { white-space: nowrap; text-align: right; }
+                .pt-table td.center, .pt-table th.center { text-align: center; }
+                .pt-table input[type=date] { width: 10.5em; }
+                .pt-table input[type=text] { width: 100%; min-width: 9em; }
+                .pt-table tr.st-overdue td:first-child { box-shadow: inset 4px 0 0 #ef5350; }
+                .pt-table tr.st-paid td:first-child { box-shadow: inset 4px 0 0 #43a047; }
+                .pt-table tr.st-open td:first-child { box-shadow: inset 4px 0 0 #78909c; }
+                .pt-table tr.st-exempt td:first-child { box-shadow: inset 4px 0 0 #8e24aa; }
+                .pt-empty { text-align: center; opacity: .7; padding: 2em !important; }
+
+                .pt-badge { display: inline-block; padding: .15em .7em; border-radius: 1em; font-size: .85em; white-space: nowrap; color: #fff; }
+                .pt-b-paid { background: #2e7d32; } .pt-b-open { background: #546e7a; }
+                .pt-b-overdue { background: #c62828; } .pt-b-exempt { background: #6a1b9a; }
+
+                /* Jahresmatrix */
+                .pt-cell { width: 2.2em; height: 2.2em; border: 0; border-radius: 6px; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+                .pt-c-paid { background: #2e7d32; } .pt-c-open { background: #546e7a; }
+                .pt-c-overdue { background: #c62828; } .pt-c-exempt { background: #6a1b9a; cursor: default; }
+                .pt-c-none { background: rgba(128,128,128,.12); cursor: default; }
+                .pt-legend { display: flex; gap: 1.2em; flex-wrap: wrap; font-size: .85em; margin: .2em 0 1em; }
+                .pt-legend i { display: inline-block; width: .9em; height: .9em; border-radius: 3px; margin-right: .4em; vertical-align: -.1em; }
+
+                /* Import */
+                .pt-log { max-height: 14em; overflow: auto; font-size: .9em; margin: .8em 0 0; padding-left: 1.2em; }
+                .pt-result { margin-top: 1em; }
             </style>
 
-            <h1>Zahlungsstatus</h1>
-            <div id="ptError" class="pt-err"></div>
+            <div class="pt">
+                <h1>Zahlungsstatus</h1>
+                <div id="ptError" class="pt-err"></div>
 
-            <div class="pt-bar">
-                <button is="emby-button" type="button" class="raised" id="ptPrev">&laquo;</button>
-                <h2 id="ptMonthLabel"></h2>
-                <button is="emby-button" type="button" class="raised" id="ptNext">&raquo;</button>
-                <button is="emby-button" type="button" class="raised" id="ptToday">Heute</button>
-            </div>
-            <div class="pt-sum">
-                <div>Soll: <b id="ptExpected"></b></div>
-                <div>Eingegangen: <b id="ptReceived"></b></div>
-                <div>Offen: <b id="ptOpen"></b></div>
-            </div>
+                <nav class="pt-tabs" id="ptTabs">
+                    <button type="button" class="pt-tab active" data-tab="month">Monat</button>
+                    <button type="button" class="pt-tab" data-tab="year">Jahr</button>
+                    <button type="button" class="pt-tab" data-tab="members">Nutzer &amp; Beiträge</button>
+                    <button type="button" class="pt-tab" data-tab="io">Import / Export</button>
+                    <button type="button" class="pt-tab" data-tab="settings">Erinnerungen</button>
+                </nav>
 
-            <table class="pt-table">
-                <thead><tr><th>Nutzer</th><th>Betrag</th><th>Fällig am</th><th>Bezahlt</th><th>Zahldatum</th><th>Notiz</th><th>Status</th></tr></thead>
-                <tbody id="ptRows"></tbody>
-            </table>
+                <!-- ============================ MONAT ============================ -->
+                <section class="pt-panel" id="pnl-month">
+                    <div class="pt-toolbar">
+                        <button type="button" class="pt-btn" id="ptPrev" title="Vorheriger Monat">&#8249;</button>
+                        <div class="pt-title" id="ptMonthLabel"></div>
+                        <button type="button" class="pt-btn" id="ptNext" title="Nächster Monat">&#8250;</button>
+                        <button type="button" class="pt-btn" id="ptToday">Heute</button>
+                        <span class="pt-spacer"></span>
+                        <div class="pt-chips" id="ptChips">
+                            <button type="button" data-f="all" class="active">Alle</button>
+                            <button type="button" data-f="open">Offen</button>
+                            <button type="button" data-f="overdue">Überfällig</button>
+                            <button type="button" data-f="paid">Bezahlt</button>
+                        </div>
+                    </div>
 
-            <h2 style="margin-top:2.5em">Nutzer &amp; Beiträge</h2>
-            <div class="pt-form">
-                <label>Nutzer<select id="fUser"></select></label>
-                <label>Betrag<input id="fAmount" type="number" step="0.01" min="0" value="0" style="width:6em"></label>
-                <label>Fällig am (Tag)<input id="fDue" type="number" min="1" max="31" value="1" style="width:5em"></label>
-                <label>Ab Monat<input id="fStart" type="month"></label>
-                <label>Bis Monat (optional)<input id="fEnd" type="month"></label>
-                <label>Befreit<input id="fExempt" type="checkbox"></label>
-                <label>Notiz<input id="fNote" type="text"></label>
-                <button is="emby-button" type="button" class="raised button-submit" id="fSave">Speichern</button>
+                    <div class="pt-stats">
+                        <div class="pt-card pt-stat"><div class="l">Soll</div><div class="v" id="ptExpected"></div></div>
+                        <div class="pt-card pt-stat green"><div class="l">Eingegangen</div><div class="v" id="ptReceived"></div></div>
+                        <div class="pt-card pt-stat" id="ptOpenCard"><div class="l">Offen</div><div class="v" id="ptOpen"></div></div>
+                    </div>
+                    <div class="pt-progress">
+                        <div class="bar"><div id="ptBar"></div></div>
+                        <div class="pt-muted" id="ptBarText"></div>
+                    </div>
+
+                    <div class="pt-card pt-flush">
+                        <div class="pt-scroll">
+                            <table class="pt-table">
+                                <thead><tr>
+                                    <th>Nutzer</th><th class="num">Betrag</th><th>Fällig</th><th class="center">Bezahlt</th>
+                                    <th>Zahldatum</th><th>Notiz</th><th>Status</th>
+                                </tr></thead>
+                                <tbody id="ptRows"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ============================ JAHR ============================ -->
+                <section class="pt-panel" id="pnl-year" hidden>
+                    <div class="pt-toolbar">
+                        <button type="button" class="pt-btn" id="ptYPrev">&#8249;</button>
+                        <div class="pt-title" id="ptYearLabel"></div>
+                        <button type="button" class="pt-btn" id="ptYNext">&#8250;</button>
+                        <button type="button" class="pt-btn" id="ptYToday">Dieses Jahr</button>
+                    </div>
+                    <div class="pt-stats">
+                        <div class="pt-card pt-stat"><div class="l">Soll im Jahr</div><div class="v" id="ptYExpected"></div></div>
+                        <div class="pt-card pt-stat green"><div class="l">Eingegangen</div><div class="v" id="ptYReceived"></div></div>
+                        <div class="pt-card pt-stat" id="ptYOpenCard"><div class="l">Noch offen</div><div class="v" id="ptYOpen"></div></div>
+                    </div>
+                    <div class="pt-legend">
+                        <span><i style="background:#2e7d32"></i>bezahlt</span>
+                        <span><i style="background:#546e7a"></i>offen</span>
+                        <span><i style="background:#c62828"></i>überfällig</span>
+                        <span><i style="background:#6a1b9a"></i>befreit</span>
+                        <span class="pt-muted">Klick auf ein Feld schaltet zwischen bezahlt und offen um.</span>
+                    </div>
+                    <div class="pt-card pt-flush">
+                        <div class="pt-scroll">
+                            <table class="pt-table" id="ptYearTable"></table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ============================ NUTZER ============================ -->
+                <section class="pt-panel" id="pnl-members" hidden>
+                    <div class="pt-card">
+                        <h3 id="fTitle">Beitrag anlegen oder ändern</h3>
+                        <div class="pt-grid">
+                            <div class="pt-field"><label for="fUser">Nutzer</label><select id="fUser"></select></div>
+                            <div class="pt-field"><label for="fAmount">Betrag (€)</label><input id="fAmount" type="number" step="0.01" min="0" value="0"></div>
+                            <div class="pt-field"><label for="fDue">Fällig am (Tag im Monat)</label><input id="fDue" type="number" min="1" max="31" value="1"></div>
+                            <div class="pt-field"><label for="fStart">Ab Monat</label><input id="fStart" type="month"></div>
+                            <div class="pt-field"><label for="fEnd">Bis Monat (optional)</label><input id="fEnd" type="month"></div>
+                            <div class="pt-field pt-check-field"><input id="fExempt" type="checkbox"><label for="fExempt" style="margin:0;font-size:1em;opacity:1">Befreit</label></div>
+                        </div>
+                        <div class="pt-field" style="margin-top:.9em"><label for="fNote">Notiz</label><input id="fNote" type="text"></div>
+                        <div class="pt-actions">
+                            <button type="button" class="pt-btn pt-primary" id="fSave">Speichern</button>
+                            <button type="button" class="pt-btn" id="fReset">Zurücksetzen</button>
+                        </div>
+                    </div>
+
+                    <div class="pt-card pt-flush">
+                        <div class="pt-scroll">
+                            <table class="pt-table">
+                                <thead><tr><th>Nutzer</th><th class="num">Betrag</th><th>Fällig</th><th>Zeitraum</th><th>Notiz</th><th></th></tr></thead>
+                                <tbody id="ptMembers"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ============================ IMPORT / EXPORT ============================ -->
+                <section class="pt-panel" id="pnl-io" hidden>
+                    <div class="pt-card">
+                        <h3>Export (CSV für Excel)</h3>
+                        <div class="pt-actions" style="margin-top:0">
+                            <button type="button" class="pt-btn" id="xPayments">Alle Zahlungen</button>
+                            <button type="button" class="pt-btn" id="xYear">Jahresmatrix</button>
+                            <input id="xYearNo" type="number" min="2000" max="2100" style="width:6em">
+                            <button type="button" class="pt-btn" id="xMembers">Beiträge</button>
+                        </div>
+                        <p class="pt-muted">Die Dateien nutzen Semikolon als Trenner und lassen sich direkt in Excel öffnen.</p>
+                    </div>
+
+                    <div class="pt-card">
+                        <h3>Import aus Excel / CSV</h3>
+                        <p class="pt-muted" style="margin-top:0">
+                            Speichere deine Excel-Liste als CSV (Trennzeichen Semikolon oder Komma). Zwei Formate werden erkannt:<br>
+                            <b>Jahresmatrix:</b> Kopfzeile <code>Nutzer;2026-01;2026-02;…</code> (auch <code>01/2026</code> oder <code>Jan 26</code>), in den Zellen <code>x</code>, <code>ja</code>, ein Datum (<code>05.12.2026</code>) oder ein Betrag.<br>
+                            <b>Liste:</b> Spalten <code>Nutzer;Monat;Bezahlt;Zahldatum;Betrag;Notiz</code>.<br>
+                            Nutzernamen müssen mit den Jellyfin-Nutzern übereinstimmen. Erst wird nur geprüft, gespeichert wird erst nach deiner Bestätigung. Bestehende Zahlungen werden nie als „offen“ überschrieben.
+                        </p>
+                        <input id="iFile" type="file" accept=".csv,.txt,text/csv">
+                        <div class="pt-actions">
+                            <button type="button" class="pt-btn" id="iCheck">Datei prüfen</button>
+                            <button type="button" class="pt-btn pt-primary" id="iApply" hidden>Jetzt übernehmen</button>
+                        </div>
+                        <div class="pt-result" id="iResult"></div>
+                    </div>
+                </section>
+
+                <!-- ============================ ERINNERUNGEN ============================ -->
+                <section class="pt-panel" id="pnl-settings" hidden>
+                    <div class="pt-card">
+                        <h3>Automatische Erinnerung</h3>
+                        <p class="pt-muted" style="margin-top:0">
+                            Der Server prüft alle 10 Minuten. Wer nach Fälligkeit plus Karenzzeit noch nicht bezahlt hat, bekommt in Web und Apps eine Nachricht eingeblendet,
+                            solange er angemeldet ist. Jeder sieht nur seinen eigenen Hinweis. Befreite Nutzer werden nicht erinnert.
+                        </p>
+                        <div class="pt-grid">
+                            <div class="pt-field pt-check-field"><input id="sEnabled" type="checkbox"><label for="sEnabled" style="margin:0;font-size:1em;opacity:1">Erinnerungen aktiv</label></div>
+                            <div class="pt-field"><label for="sDays">Tage nach Fälligkeit</label><input id="sDays" type="number" min="0" max="90"></div>
+                            <div class="pt-field"><label for="sRepeat">Wiederholung (Stunden)</label><input id="sRepeat" type="number" min="1" max="720"></div>
+                        </div>
+                        <div class="pt-field" style="margin-top:.9em"><label for="sHeader">Überschrift</label><input id="sHeader" type="text"></div>
+                        <div class="pt-field" style="margin-top:.9em"><label for="sMessage">Text (<code>{month}</code> wird durch die offenen Monate ersetzt)</label><input id="sMessage" type="text"></div>
+                        <div class="pt-actions"><button type="button" class="pt-btn pt-primary" id="sSave">Speichern</button></div>
+                    </div>
+
+                    <div class="pt-card">
+                        <h3>Wer würde jetzt erinnert?</h3>
+                        <div class="pt-actions" style="margin-top:0">
+                            <button type="button" class="pt-btn" id="sPreview">Anzeigen</button>
+                            <button type="button" class="pt-btn" id="sRun">Erinnerungen jetzt senden</button>
+                        </div>
+                        <div class="pt-result" id="sResult"></div>
+                    </div>
+                </section>
             </div>
-            <table class="pt-table">
-                <thead><tr><th>Nutzer</th><th>Betrag</th><th>Tag</th><th>Ab</th><th>Bis</th><th>Befreit</th><th>Notiz</th><th></th></tr></thead>
-                <tbody id="ptMembers"></tbody>
-            </table>
         </div>
     </div>
 
     <script type="text/javascript">
         (function () {
             var page = document.querySelector('#PaymentTrackerPage');
-            var month, users = [], members = [];
+            var month, year, users = [], members = [], rows = [], filter = 'all';
             var STATUS = { paid: 'Bezahlt', open: 'Offen', overdue: 'Überfällig', exempt: 'Befreit' };
-            var MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+            var SYMBOL = { paid: '✓', open: '•', overdue: '!', exempt: '–', none: '' };
+            var MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+            var MSHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
             function $(id) { return page.querySelector('#' + id); }
             function g(o, k) { var v = o[k]; return v !== undefined ? v : o[k.charAt(0).toLowerCase() + k.slice(1)]; }
@@ -76,7 +287,16 @@
                 if (type === 'GET') { o.dataType = 'json'; }
                 return ApiClient.ajax(o);
             }
+            function raw(method, url, body, contentType) {
+                var h = { 'Authorization': 'MediaBrowser Token="' + ApiClient.accessToken() + '"' };
+                if (contentType) { h['Content-Type'] = contentType; }
+                return fetch(ApiClient.getUrl(url), { method: method, headers: h, body: body }).then(function (r) {
+                    if (!r.ok) { throw new Error(r.status + ' ' + r.statusText); }
+                    return r;
+                });
+            }
             function fail(e) { $('ptError').textContent = 'Fehler: ' + ((e && (e.statusText || e.message)) || e); }
+            function clearError() { $('ptError').textContent = ''; }
             function el(tag, props, children) {
                 var e = document.createElement(tag);
                 Object.keys(props || {}).forEach(function (k) { e[k] = props[k]; });
@@ -84,97 +304,308 @@
                 return e;
             }
             function money(v) { return Number(v || 0).toFixed(2).replace('.', ',') + ' €'; }
-            function isoToday() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+            function pad(n) { return ('0' + n).slice(-2); }
+            function isoToday() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
             function curMonth() { return isoToday().slice(0, 7); }
             function shift(m, d) {
                 var p = m.split('-'); var dt = new Date(Number(p[0]), Number(p[1]) - 1 + d, 1);
-                return dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2);
+                return dt.getFullYear() + '-' + pad(dt.getMonth() + 1);
             }
-            function de(d) { return d ? d.split('-').reverse().join('.') : ''; }
+            function de(d) { return d ? String(d).slice(0, 10).split('-').reverse().join('.') : ''; }
+            function monthLabel(m) { var p = m.split('-'); return MONTHS[Number(p[1]) - 1] + ' ' + p[0]; }
+            function detectTheme() {
+                var c = (getComputedStyle(page).color || '').match(/\d+/g);
+                if (c && (Number(c[0]) * 0.299 + Number(c[1]) * 0.587 + Number(c[2]) * 0.114) > 140) { page.classList.add('pt-dark'); }
+            }
 
+            // ------------------------------------------------------------ Reiter
+            function showTab(t) {
+                clearError();
+                [].forEach.call(page.querySelectorAll('.pt-tab'), function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === t); });
+                [].forEach.call(page.querySelectorAll('.pt-panel'), function (p) { p.hidden = (p.id !== 'pnl-' + t); });
+                if (t === 'month') { loadMonth(); }
+                if (t === 'year') { loadYear(); }
+                if (t === 'members') { loadMembers(); }
+                if (t === 'settings') { loadSettings(); $('sResult').innerHTML = ''; }
+                if (t === 'io') { $('xYearNo').value = $('xYearNo').value || year; }
+            }
+            $('ptTabs').addEventListener('click', function (e) {
+                var t = e.target.getAttribute && e.target.getAttribute('data-tab');
+                if (t) { showTab(t); }
+            });
+
+            // ------------------------------------------------------------ Monat
             function loadMonth() {
-                $('ptError').textContent = '';
-                var p = month.split('-');
-                $('ptMonthLabel').textContent = MONTHS[Number(p[1]) - 1] + ' ' + p[0];
+                clearError();
+                $('ptMonthLabel').textContent = monthLabel(month);
                 api('GET', 'PaymentTracker/Month/' + month).then(function (r) {
-                    $('ptExpected').textContent = money(g(r, 'Expected'));
-                    $('ptReceived').textContent = money(g(r, 'Received'));
-                    $('ptOpen').textContent = money(g(r, 'Open'));
-                    var tb = $('ptRows'); tb.innerHTML = '';
-                    g(r, 'Rows').forEach(function (row) {
-                        var uid = g(row, 'UserId'), status = g(row, 'Status');
-                        var chk = el('input', { type: 'checkbox', checked: !!g(row, 'Paid') });
-                        var date = el('input', { type: 'date', value: g(row, 'PaidDate') || '' });
-                        var note = el('input', { type: 'text', value: g(row, 'Note') || '' });
-                        var amt = g(row, 'PaidAmount');
-                        function save() {
-                            api('PUT', 'PaymentTracker/Payments/' + uid + '/' + month, {
-                                Paid: chk.checked, PaidDate: chk.checked ? (date.value || null) : null,
-                                Amount: (amt === undefined || amt === null) ? null : amt, Note: note.value || null
-                            }).then(loadMonth, fail);
-                        }
-                        chk.addEventListener('change', save);
-                        date.addEventListener('change', save);
-                        note.addEventListener('change', save);
-                        var label = STATUS[status] + (status === 'overdue' ? ' (' + g(row, 'DaysOverdue') + ' T.)' : '');
-                        tb.appendChild(el('tr', {}, [
-                            el('td', {}, [g(row, 'UserName')]),
-                            el('td', {}, [money(g(row, 'Amount'))]),
-                            el('td', {}, [de(g(row, 'DueDate'))]),
-                            el('td', {}, [status === 'exempt' ? '' : chk]),
-                            el('td', {}, [status === 'exempt' ? '' : date]),
-                            el('td', {}, [note]),
-                            el('td', {}, [el('span', { className: 'pt-badge pt-' + status }, [label])])
-                        ]));
-                    });
+                    var exp = Number(g(r, 'Expected')), rec = Number(g(r, 'Received')), open = Number(g(r, 'Open'));
+                    $('ptExpected').textContent = money(exp);
+                    $('ptReceived').textContent = money(rec);
+                    $('ptOpen').textContent = money(open);
+                    $('ptOpenCard').className = 'pt-card pt-stat' + (open > 0 ? ' red' : '');
+                    rows = g(r, 'Rows');
+                    var payable = rows.filter(function (x) { return g(x, 'Status') !== 'exempt'; });
+                    var paid = payable.filter(function (x) { return g(x, 'Paid'); }).length;
+                    $('ptBar').style.width = (payable.length ? Math.round(paid * 100 / payable.length) : 0) + '%';
+                    $('ptBarText').textContent = payable.length ? (paid + ' von ' + payable.length + ' bezahlt') : '';
+                    renderRows();
                 }, fail);
             }
 
-            function loadMembers() {
-                return Promise.all([api('GET', 'PaymentTracker/Users'), api('GET', 'PaymentTracker/Members')]).then(function (res) {
-                    users = res[0]; members = res[1];
-                    var sel = $('fUser'); sel.innerHTML = '';
-                    users.forEach(function (u) { sel.appendChild(el('option', { value: g(u, 'Id'), textContent: g(u, 'Name') })); });
-                    var tb = $('ptMembers'); tb.innerHTML = '';
-                    members.forEach(function (m) {
-                        var edit = el('button', { type: 'button', textContent: 'Bearbeiten' });
-                        var del = el('button', { type: 'button', textContent: 'Entfernen' });
-                        edit.addEventListener('click', function () { fill(m); });
-                        del.addEventListener('click', function () {
-                            if (confirm('Beitragsvereinbarung für ' + g(m, 'UserName') + ' entfernen? Bisherige Zahlungen bleiben gespeichert.')) {
-                                api('DELETE', 'PaymentTracker/Members/' + g(m, 'UserId')).then(function () { loadMembers(); loadMonth(); }, fail);
-                            }
-                        });
-                        tb.appendChild(el('tr', {}, [
-                            el('td', {}, [g(m, 'UserName')]), el('td', {}, [money(g(m, 'Amount'))]),
-                            el('td', {}, [String(g(m, 'DueDay'))]), el('td', {}, [g(m, 'StartMonth') || '']),
-                            el('td', {}, [g(m, 'EndMonth') || '']), el('td', {}, [g(m, 'Exempt') ? 'ja' : '']),
-                            el('td', {}, [g(m, 'Note') || '']), el('td', {}, [edit, ' ', del])
-                        ]));
-                    });
-                }, fail);
+            function renderRows() {
+                var tb = $('ptRows'); tb.innerHTML = '';
+                var list = rows.filter(function (r) { return filter === 'all' || g(r, 'Status') === filter; });
+                if (!list.length) {
+                    tb.appendChild(el('tr', {}, [el('td', { colSpan: 7, className: 'pt-empty' }, [rows.length
+                        ? 'Keine Einträge für diesen Filter.'
+                        : 'Für diesen Monat sind keine Beiträge hinterlegt. Lege sie im Reiter „Nutzer & Beiträge“ an.'])]));
+                    return;
+                }
+                list.forEach(function (row) {
+                    var uid = g(row, 'UserId'), status = g(row, 'Status'), exempt = status === 'exempt';
+                    var chk = el('input', { type: 'checkbox', checked: !!g(row, 'Paid') });
+                    var date = el('input', { type: 'date', value: g(row, 'PaidDate') ? String(g(row, 'PaidDate')).slice(0, 10) : '' });
+                    var note = el('input', { type: 'text', value: g(row, 'Note') || '', placeholder: 'Notiz' });
+                    var amt = g(row, 'PaidAmount');
+                    function save() {
+                        api('PUT', 'PaymentTracker/Payments/' + uid + '/' + month, {
+                            Paid: chk.checked, PaidDate: chk.checked ? (date.value || null) : null,
+                            Amount: (amt === undefined || amt === null) ? null : amt, Note: note.value || null
+                        }).then(loadMonth, fail);
+                    }
+                    chk.addEventListener('change', save);
+                    date.addEventListener('change', save);
+                    note.addEventListener('change', save);
+                    var label = STATUS[status] + (status === 'overdue' ? ' (' + g(row, 'DaysOverdue') + ' T.)' : '');
+                    var tr = el('tr', { className: 'st-' + status }, [
+                        el('td', { className: 'name' }, [g(row, 'UserName')]),
+                        el('td', { className: 'num' }, [money(g(row, 'Amount'))]),
+                        el('td', {}, [de(g(row, 'DueDate'))]),
+                        el('td', { className: 'center' }, [exempt ? '' : chk]),
+                        el('td', {}, [exempt ? '' : (chk.checked ? date : el('span', { className: 'pt-muted' }, ['–']))]),
+                        el('td', {}, [note]),
+                        el('td', {}, [el('span', { className: 'pt-badge pt-b-' + status }, [label])])
+                    ]);
+                    tb.appendChild(tr);
+                });
             }
 
-            function fill(m) {
-                $('fUser').value = g(m, 'UserId'); $('fAmount').value = g(m, 'Amount'); $('fDue').value = g(m, 'DueDay');
-                $('fStart').value = g(m, 'StartMonth') || ''; $('fEnd').value = g(m, 'EndMonth') || '';
-                $('fExempt').checked = !!g(m, 'Exempt'); $('fNote').value = g(m, 'Note') || '';
-            }
-
-            page.addEventListener('pageshow', function () {
-                month = month || curMonth();
-                if (!$('fStart').value) { $('fStart').value = curMonth(); }
-                loadMembers().then(loadMonth);
+            $('ptChips').addEventListener('click', function (e) {
+                var f = e.target.getAttribute && e.target.getAttribute('data-f');
+                if (!f) { return; }
+                filter = f;
+                [].forEach.call($('ptChips').querySelectorAll('button'), function (b) { b.classList.toggle('active', b.getAttribute('data-f') === f); });
+                renderRows();
             });
             $('ptPrev').addEventListener('click', function () { month = shift(month, -1); loadMonth(); });
             $('ptNext').addEventListener('click', function () { month = shift(month, 1); loadMonth(); });
             $('ptToday').addEventListener('click', function () { month = curMonth(); loadMonth(); });
+
+            // ------------------------------------------------------------ Jahr
+            function loadYear() {
+                clearError();
+                $('ptYearLabel').textContent = String(year);
+                api('GET', 'PaymentTracker/Year/' + year).then(function (r) {
+                    var exp = Number(g(r, 'Expected')), rec = Number(g(r, 'Received'));
+                    $('ptYExpected').textContent = money(exp);
+                    $('ptYReceived').textContent = money(rec);
+                    $('ptYOpen').textContent = money(Math.max(0, exp - rec));
+                    $('ptYOpenCard').className = 'pt-card pt-stat' + (exp - rec > 0 ? ' red' : '');
+                    var t = $('ptYearTable'); t.innerHTML = '';
+                    var head = el('tr', {}, [el('th', {}, ['Nutzer'])]);
+                    MSHORT.forEach(function (m) { head.appendChild(el('th', { className: 'center' }, [m])); });
+                    head.appendChild(el('th', { className: 'center' }, ['Bezahlt']));
+                    t.appendChild(el('thead', {}, [head]));
+                    var body = el('tbody', {});
+                    var yrows = g(r, 'Rows');
+                    if (!yrows.length) {
+                        body.appendChild(el('tr', {}, [el('td', { colSpan: 14, className: 'pt-empty' }, ['Noch keine Beiträge hinterlegt.'])]));
+                    }
+                    yrows.forEach(function (row) {
+                        var uid = g(row, 'UserId'), paidN = 0, totalN = 0;
+                        var tr = el('tr', {}, [el('td', { className: 'name' }, [g(row, 'UserName')])]);
+                        g(row, 'Cells').forEach(function (c) {
+                            var st = g(c, 'Status'), mon = g(c, 'Month');
+                            if (st !== 'none' && st !== 'exempt') { totalN++; if (g(c, 'Paid')) { paidN++; } }
+                            var b = el('button', { type: 'button', className: 'pt-cell pt-c-' + st, textContent: SYMBOL[st] });
+                            var pd = g(c, 'PaidDate');
+                            b.title = monthLabel(mon) + ': ' + (STATUS[st] || 'kein Beitrag') + (pd ? ' (' + de(pd) + ')' : '') + (g(c, 'Note') ? ' – ' + g(c, 'Note') : '');
+                            if (st === 'none' || st === 'exempt') { b.disabled = true; }
+                            else {
+                                b.addEventListener('click', function () {
+                                    var amt = g(c, 'PaidAmount');
+                                    api('PUT', 'PaymentTracker/Payments/' + uid + '/' + mon, {
+                                        Paid: !g(c, 'Paid'), PaidDate: null,
+                                        Amount: (amt === undefined || amt === null) ? null : amt, Note: g(c, 'Note') || null
+                                    }).then(loadYear, fail);
+                                });
+                            }
+                            tr.appendChild(el('td', { className: 'center' }, [b]));
+                        });
+                        tr.appendChild(el('td', { className: 'center' }, [paidN + ' / ' + totalN]));
+                        body.appendChild(tr);
+                    });
+                    t.appendChild(body);
+                }, fail);
+            }
+            $('ptYPrev').addEventListener('click', function () { year--; loadYear(); });
+            $('ptYNext').addEventListener('click', function () { year++; loadYear(); });
+            $('ptYToday').addEventListener('click', function () { year = Number(curMonth().slice(0, 4)); loadYear(); });
+
+            // ------------------------------------------------------------ Nutzer & Beiträge
+            function resetForm() {
+                $('fAmount').value = 0; $('fDue').value = 1; $('fStart').value = curMonth(); $('fEnd').value = '';
+                $('fExempt').checked = false; $('fNote').value = '';
+                $('fTitle').textContent = 'Beitrag anlegen oder ändern';
+            }
+            function fill(m) {
+                $('fUser').value = g(m, 'UserId'); $('fAmount').value = g(m, 'Amount'); $('fDue').value = g(m, 'DueDay');
+                $('fStart').value = g(m, 'StartMonth') || ''; $('fEnd').value = g(m, 'EndMonth') || '';
+                $('fExempt').checked = !!g(m, 'Exempt'); $('fNote').value = g(m, 'Note') || '';
+                $('fTitle').textContent = 'Beitrag von ' + g(m, 'UserName') + ' ändern';
+            }
+            function findMember(uid) {
+                for (var i = 0; i < members.length; i++) { if (g(members[i], 'UserId') === uid) { return members[i]; } }
+                return null;
+            }
+            function loadMembers() {
+                return Promise.all([api('GET', 'PaymentTracker/Users'), api('GET', 'PaymentTracker/Members')]).then(function (res) {
+                    users = res[0]; members = res[1];
+                    var keep = $('fUser').value;
+                    var sel = $('fUser'); sel.innerHTML = '';
+                    users.forEach(function (u) { sel.appendChild(el('option', { value: g(u, 'Id'), textContent: g(u, 'Name') })); });
+                    if (keep) { sel.value = keep; }
+                    var tb = $('ptMembers'); tb.innerHTML = '';
+                    if (!members.length) {
+                        tb.appendChild(el('tr', {}, [el('td', { colSpan: 6, className: 'pt-empty' }, ['Noch keine Beiträge angelegt.'])]));
+                    }
+                    members.forEach(function (m) {
+                        var edit = el('button', { type: 'button', className: 'pt-btn pt-small', textContent: 'Bearbeiten' });
+                        var del = el('button', { type: 'button', className: 'pt-btn pt-small pt-danger', textContent: 'Entfernen' });
+                        edit.addEventListener('click', function () { fill(m); window.scrollTo(0, 0); });
+                        del.addEventListener('click', function () {
+                            if (confirm('Beitragsvereinbarung für ' + g(m, 'UserName') + ' entfernen? Bisherige Zahlungen bleiben gespeichert.')) {
+                                api('DELETE', 'PaymentTracker/Members/' + g(m, 'UserId')).then(function () { loadMembers(); }, fail);
+                            }
+                        });
+                        var span = (g(m, 'StartMonth') || '') + (g(m, 'EndMonth') ? ' bis ' + g(m, 'EndMonth') : ' – offen');
+                        var nameCell = el('td', { className: 'name' }, [g(m, 'UserName')]);
+                        if (g(m, 'Exempt')) { nameCell.appendChild(document.createTextNode(' ')); nameCell.appendChild(el('span', { className: 'pt-badge pt-b-exempt' }, ['Befreit'])); }
+                        tb.appendChild(el('tr', {}, [
+                            nameCell, el('td', { className: 'num' }, [money(g(m, 'Amount'))]),
+                            el('td', {}, ['am ' + g(m, 'DueDay') + '.']), el('td', {}, [span]),
+                            el('td', {}, [g(m, 'Note') || '']), el('td', { className: 'num' }, [edit, ' ', del])
+                        ]));
+                    });
+                }, fail);
+            }
+            $('fUser').addEventListener('change', function () {
+                var m = findMember($('fUser').value);
+                if (m) { fill(m); } else { resetForm(); }
+            });
+            $('fReset').addEventListener('click', resetForm);
             $('fSave').addEventListener('click', function () {
+                clearError();
+                if (!$('fStart').value) { fail('Bitte „Ab Monat“ angeben.'); return; }
                 api('PUT', 'PaymentTracker/Members/' + $('fUser').value, {
                     Amount: Number($('fAmount').value) || 0, DueDay: Number($('fDue').value) || 1,
                     StartMonth: $('fStart').value, EndMonth: $('fEnd').value || null,
                     Exempt: $('fExempt').checked, Note: $('fNote').value || null
-                }).then(function () { loadMembers(); loadMonth(); }, fail);
+                }).then(function () { loadMembers(); }, fail);
+            });
+
+            // ------------------------------------------------------------ Import / Export
+            function download(path, name) {
+                clearError();
+                raw('GET', path).then(function (r) { return r.blob(); }).then(function (b) {
+                    var a = document.createElement('a');
+                    a.href = URL.createObjectURL(b); a.download = name;
+                    document.body.appendChild(a); a.click();
+                    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+                }, fail);
+            }
+            $('xPayments').addEventListener('click', function () { download('PaymentTracker/Export/Payments', 'zahlungen.csv'); });
+            $('xMembers').addEventListener('click', function () { download('PaymentTracker/Export/Members', 'beitraege.csv'); });
+            $('xYear').addEventListener('click', function () {
+                var y = Number($('xYearNo').value) || year;
+                download('PaymentTracker/Export/Year/' + y, 'jahresmatrix-' + y + '.csv');
+            });
+
+            function showImport(res, dry) {
+                var box = $('iResult'); box.innerHTML = '';
+                var imported = Number(g(res, 'Imported')), skipped = Number(g(res, 'Skipped'));
+                var fmt = g(res, 'Format');
+                var head = dry
+                    ? (imported + ' Zahlung(en) erkannt' + (fmt ? ' (Format: ' + fmt + ')' : '') + ', ' + skipped + ' übersprungen. Noch nichts gespeichert.')
+                    : (imported + ' Zahlung(en) übernommen.');
+                box.appendChild(el('div', {}, [el('b', {}, [head])]));
+                var msgs = g(res, 'Messages') || [];
+                if (msgs.length) {
+                    var ul = el('ul', { className: 'pt-log' });
+                    msgs.forEach(function (m) { ul.appendChild(el('li', {}, [m])); });
+                    box.appendChild(ul);
+                }
+                $('iApply').hidden = !(dry && imported > 0);
+            }
+            function runImport(dry) {
+                clearError();
+                var f = $('iFile').files[0];
+                if (!f) { fail('Bitte zuerst eine CSV-Datei auswählen.'); return; }
+                raw('POST', 'PaymentTracker/Import/Payments?dryRun=' + (dry ? 'true' : 'false'), f, 'text/csv')
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) { showImport(res, dry); }, fail);
+            }
+            $('iFile').addEventListener('change', function () { $('iApply').hidden = true; $('iResult').innerHTML = ''; });
+            $('iCheck').addEventListener('click', function () { runImport(true); });
+            $('iApply').addEventListener('click', function () { runImport(false); });
+
+            // ------------------------------------------------------------ Erinnerungen
+            function loadSettings() {
+                api('GET', 'PaymentTracker/Settings').then(function (s) {
+                    $('sEnabled').checked = !!g(s, 'ReminderEnabled');
+                    $('sDays').value = g(s, 'ReminderDaysAfterDue');
+                    $('sRepeat').value = g(s, 'ReminderRepeatHours');
+                    $('sHeader').value = g(s, 'ReminderHeader') || '';
+                    $('sMessage').value = g(s, 'ReminderMessage') || '';
+                }, fail);
+            }
+            $('sSave').addEventListener('click', function () {
+                clearError();
+                api('PUT', 'PaymentTracker/Settings', {
+                    ReminderEnabled: $('sEnabled').checked, ReminderDaysAfterDue: Number($('sDays').value) || 0,
+                    ReminderRepeatHours: Number($('sRepeat').value) || 24,
+                    ReminderHeader: $('sHeader').value, ReminderMessage: $('sMessage').value
+                }).then(function () { $('sResult').textContent = 'Gespeichert.'; }, fail);
+            });
+            $('sPreview').addEventListener('click', function () {
+                clearError();
+                api('GET', 'PaymentTracker/Reminders/Preview').then(function (list) {
+                    var box = $('sResult'); box.innerHTML = '';
+                    if (!list.length) { box.textContent = 'Aktuell ist niemand erinnerungspflichtig.'; return; }
+                    var ul = el('ul', { className: 'pt-log' });
+                    list.forEach(function (r) {
+                        var ms = (g(r, 'Months') || []).map(monthLabel).join(', ');
+                        var n = Number(g(r, 'ActiveSessions'));
+                        ul.appendChild(el('li', {}, [g(r, 'UserName') + ': ' + ms + ' (' + (n ? n + ' aktive Sitzung(en)' : 'gerade nicht angemeldet') + ')']));
+                    });
+                    box.appendChild(ul);
+                }, fail);
+            });
+            $('sRun').addEventListener('click', function () {
+                clearError();
+                raw('POST', 'PaymentTracker/Reminders/Run').then(function (r) { return r.json(); }).then(function (res) {
+                    $('sResult').textContent = g(res, 'Sent') + ' Nachricht(en) gesendet, ' + g(res, 'Failed') + ' fehlgeschlagen, ' + g(res, 'Users') + ' Nutzer erinnerungspflichtig.';
+                }, fail);
+            });
+
+            // ------------------------------------------------------------ Start
+            page.addEventListener('pageshow', function () {
+                detectTheme();
+                month = month || curMonth();
+                year = year || Number(curMonth().slice(0, 4));
+                if (!$('fStart').value) { $('fStart').value = curMonth(); }
+                loadMembers().then(function () { showTab('month'); });
             });
         })();
     </script>
