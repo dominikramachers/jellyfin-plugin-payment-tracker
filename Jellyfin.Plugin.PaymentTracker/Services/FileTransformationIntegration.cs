@@ -106,23 +106,45 @@ public sealed class FileTransformationIntegration : BackgroundService
         }
     }
 
-    /// <summary>Wird von File Transformation aufgerufen: fügt das Skript vor &lt;/body&gt; ein.</summary>
+    /// <summary>Wird von File Transformation aufgerufen: fügt das Skript vor &lt;/body&gt; ein. Liefert nie eine leere Seite.</summary>
     public static string TransformIndexHtml(object payload)
     {
-        var contents = payload?.GetType().GetProperty("contents")?.GetValue(payload)?.ToString();
-        if (string.IsNullOrEmpty(contents))
+        string? contents = null;
+        try
+        {
+            // Eigenschaftsname je nach Version "Contents" oder "contents": Groß-/Kleinschreibung ignorieren.
+            var prop = payload?.GetType().GetProperty(
+                "contents",
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            contents = prop?.GetValue(payload)?.ToString();
+
+            if (string.IsNullOrEmpty(contents))
+            {
+                // Notfall: erste Text-Eigenschaft mit HTML-Inhalt nehmen.
+                contents = payload?.GetType().GetProperties()
+                    .Where(p => p.PropertyType == typeof(string))
+                    .Select(p => p.GetValue(payload) as string)
+                    .FirstOrDefault(s => !string.IsNullOrEmpty(s) && s.Contains("<html", StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (string.IsNullOrEmpty(contents))
+            {
+                return string.Empty;
+            }
+
+            if (contents.Contains("PaymentTracker/ClientScript", StringComparison.Ordinal))
+            {
+                return contents;
+            }
+
+            var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0";
+            var tag = "<script src=\"../PaymentTracker/ClientScript?v=" + version + "\" defer></script>";
+            var idx = contents.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+            return idx < 0 ? contents : contents.Insert(idx, tag);
+        }
+        catch
         {
             return contents ?? string.Empty;
         }
-
-        if (contents.Contains("PaymentTracker/ClientScript", StringComparison.Ordinal))
-        {
-            return contents;
-        }
-
-        var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0";
-        var tag = "<script src=\"../PaymentTracker/ClientScript?v=" + version + "\" defer></script>";
-        var idx = contents.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
-        return idx < 0 ? contents : contents.Insert(idx, tag);
     }
 }
