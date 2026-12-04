@@ -46,6 +46,14 @@ public sealed class PaymentStore
         }
     }
 
+    public IReadOnlyList<PaymentRecord> GetPayments()
+    {
+        lock (_lock)
+        {
+            return _data.Payments.Select(p => p with { }).ToList();
+        }
+    }
+
     public void UpsertMember(MemberPlan plan)
     {
         lock (_lock)
@@ -90,6 +98,40 @@ public sealed class PaymentStore
         }
     }
 
+    /// <summary>Übernimmt mehrere Zahlungen auf einmal (Import). Ein Bezahlt-Eintrag ohne Datum behält ein vorhandenes Datum.</summary>
+    public int SetPayments(IEnumerable<PaymentRecord> records)
+    {
+        lock (_lock)
+        {
+            var count = 0;
+            foreach (var r in records)
+            {
+                var ex = _data.Payments.FirstOrDefault(p => p.UserId == r.UserId && p.Month == r.Month);
+                if (ex is null)
+                {
+                    _data.Payments.Add(r with { });
+                }
+                else
+                {
+                    ex.Paid = r.Paid;
+                    ex.PaidDate = r.Paid ? (r.PaidDate ?? ex.PaidDate) : null;
+                    ex.Amount = r.Amount ?? ex.Amount;
+                    ex.Note = r.Note ?? ex.Note;
+                    ex.Source = r.Source;
+                }
+
+                count++;
+            }
+
+            if (count > 0)
+            {
+                Save();
+            }
+
+            return count;
+        }
+    }
+
     public MonthOverview GetMonth(string month, DateOnly today)
     {
         if (!TryParseMonth(month, out var first))
@@ -114,6 +156,54 @@ public sealed class PaymentStore
                 Received = payable.Where(r => r.Paid).Sum(r => r.PaidAmount ?? r.Amount),
                 Open = payable.Where(r => !r.Paid).Sum(r => r.Amount)
             };
+        }
+    }
+
+    /// <summary>Jahresmatrix: je Nutzer mit Beitragsvereinbarung die zwölf Monate.</summary>
+    public YearOverview GetYear(int year, DateOnly today)
+    {
+        lock (_lock)
+        {
+            var rows = new List<YearRow>();
+            decimal expected = 0;
+            decimal received = 0;
+            foreach (var m in _data.Members.OrderBy(x => x.UserName, StringComparer.OrdinalIgnoreCase))
+            {
+                var cells = new List<YearCell>();
+                for (var mo = 1; mo <= 12; mo++)
+                {
+                    var first = new DateOnly(year, mo, 1);
+                    var month = first.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                    if (!IsActive(m, month))
+                    {
+                        cells.Add(new YearCell { Month = month, Status = "none" });
+                        continue;
+                    }
+
+                    var row = BuildRow(m, month, first, today);
+                    cells.Add(new YearCell
+                    {
+                        Month = month,
+                        Status = row.Status,
+                        Paid = row.Paid,
+                        PaidAmount = row.PaidAmount,
+                        PaidDate = row.PaidDate,
+                        Note = row.Note
+                    });
+                    if (row.Status != "exempt")
+                    {
+                        expected += row.Amount;
+                        if (row.Paid)
+                        {
+                            received += row.PaidAmount ?? row.Amount;
+                        }
+                    }
+                }
+
+                rows.Add(new YearRow { UserId = m.UserId, UserName = m.UserName, Amount = m.Amount, Cells = cells });
+            }
+
+            return new YearOverview { Year = year, Rows = rows, Expected = expected, Received = received };
         }
     }
 

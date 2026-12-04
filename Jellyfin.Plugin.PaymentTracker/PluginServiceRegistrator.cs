@@ -10,5 +10,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddSingleton<PaymentStore>();
+        serviceCollection.AddSingleton<ReminderService>();
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<ReminderService>());
     }
 }

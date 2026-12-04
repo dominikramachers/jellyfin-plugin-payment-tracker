@@ -27,7 +27,7 @@ public sealed record PaymentRecord
     public DateOnly? PaidDate { get; set; }
     public decimal? Amount { get; set; }
     public string? Note { get; set; }
-    /// <summary>manual (später z. B. paypal, bank).</summary>
+    /// <summary>manual, import (später z. B. paypal, bank).</summary>
     public string Source { get; set; } = "manual";
 }
 
@@ -59,4 +59,56 @@ public sealed record MonthOverview
     public decimal Received { get; set; }
     public decimal Open { get; set; }
     public List<MonthRow> Rows { get; set; } = new();
+}
+
+/// <summary>Ein Monat in der Jahresmatrix.</summary>
+public sealed record YearCell
+{
+    public string Month { get; set; } = string.Empty;
+    /// <summary>none (kein Beitrag), paid, open, overdue, exempt.</summary>
+    public string Status { get; set; } = "none";
+    public bool Paid { get; set; }
+    public decimal? PaidAmount { get; set; }
+    public string? Note { get; set; }
+    public DateOnly? PaidDate { get; set; }
+}
+
+public sealed record YearRow
+{
+    public Guid UserId { get; set; }
+    public string UserName { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public List<YearCell> Cells { get; set; } = new();
+}
+
+public sealed record YearOverview
+{
+    public int Year { get; set; }
+    public decimal Expected { get; set; }
+    public decimal Received { get; set; }
+    public List<YearRow> Rows { get; set; } = new();
+}
+
+public sealed record ImportResult
+{
+    public bool DryRun { get; set; }
+    public string Format { get; set; } = string.Empty;
+    public int Imported { get; set; }
+    public int Skipped { get; set; }
+    public List<string> Messages { get; set; } = new();
+}
+
+public sealed record ReminderPreviewRow
+{
+    public Guid UserId { get; set; }
+    public string UserName { get; set; } = string.Empty;
+    public List<string> Months { get; set; } = new();
+    public int ActiveSessions { get; set; }
+}
+
+public sealed record ReminderRunResult
+{
+    public int Users { get; set; }
+    public int Sent { get; set; }
+    public int Failed { get; set; }
 }
